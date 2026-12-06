@@ -13,8 +13,8 @@ class ApiError extends Error {
         this.errors = errors
         
         
-        if(statck){
-            this.statck = this.statck
+        if(stack){
+            this.stack = this.stack
         }else{
             Error.catureStackTrace(this, this.contructor)
         }

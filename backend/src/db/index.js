@@ -12,7 +12,7 @@ const connectDB = async () => {
     const connectionInstance = await mongoose.connect(
       `${mongoURI}/${DB_NAME}`
     );
-
+// console.log("connectionInstance:",connectionInstance)
     console.log(
       `MongoDB connected! DB HOST: ${connectionInstance.connection.host}`
     );
