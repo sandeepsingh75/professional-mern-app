@@ -16,7 +16,7 @@ class ApiError extends Error {
         if(stack){
             this.stack = this.stack
         }else{
-            Error.catureStackTrace(this, this.contructor)
+            Error.captureStackTrace(this, this.contructor)
         }
     }
 }
