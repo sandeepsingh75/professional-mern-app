@@ -9,13 +9,10 @@ const result = dotenv.config({
 })
 
 
-console.log("Dotenv error:", result.error);
-console.log("Mongo URI available:", !!process.env.MONGODB_URI);
-
 connectDB()
 .then(()=>{
     app.on("error",(error)=>{
-        console.log("Connection error:", err);
+        // console.log("Connection error:", err);
         throw error
     })
 

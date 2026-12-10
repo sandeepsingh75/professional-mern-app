@@ -1,73 +1,191 @@
 import { createConnection } from "mongoose";
-import {asyncHandler} from "../utils/asyncHandler.js"
+import { asyncHandler } from "../utils/asyncHandler.js";
 import { User } from "../models/user.model.js";
-import {ApiError} from "../utils/ApiError.js";
-import {uploadOnCloudinary} from "../utils/cloudinary.js";
-import {ApiResponse} from "../utils/ApiResponse.js";
+import { ApiError } from "../utils/ApiError.js";
+import { uploadOnCloudinary } from "../utils/cloudinary.js";
+import { ApiResponse } from "../utils/ApiResponse.js";
 
+const generateAccessAndRefreshToken = async (userId) => {
+  try {
+    const user = await User.findById(userId);   
+    const accessToken = user.generateAccessToken();   // Schema me banaye hue hamare methods hai mongoose ke nahi, isliye hame user likhna hai, User nahi
+    const refreshToken = user.generateRefreshToken();
+    user.refreshToken = refreshToken;
+    await user.save({ validateBeforeSave: false });
 
-const registerUser = asyncHandler(async (req, res)=>{
-    // 1. get user details from frontend
-    // 2. validation - not empty
-    // 3. check if user already exists: username, email
-    // 4. check for images, check for avatar
-    // 5.upload them to cloudinary, avatar
-    // 6. create user object- create entry in db
-    // 7. remove password and refresh token field from response
-    // 8. check for user createConnection
-    // 9. return response
-    
-    const {username, email, fullName, password} = req.body;
-    console.log("email:",email,"password", password)
-    
-    if(
-        [fullName, email, username, password].some((field)=> field?.trim() === "")
-    ){
-        throw new ApiError(400, "All fields are required")
-    }
+    return { accessToken, refreshToken };
+  } catch (error) {
+    throw new ApiError(
+      500,
+      "Something went wrong while generating refresh and access token"
+    );
+  }
+};
 
-    const existUser = User.findOne({
-        $or: [{ username }, { email }]})
+const registerUser = asyncHandler(async (req, res) => {
+  console.log("register user controller   ");
+  // 1. get user details from frontend
+  // 2. validation - not empty
+  // 3. check if user already exists: username, email
+  // 4. check for images, check for avatar
+  // 5.upload them to cloudinary, avatar
+  // 6. create user object- create entry in db
+  // 7. remove password and refresh token field from response
+  // 8. check for user createConnection
+  // 9. return response
 
-    if(existUser){
-        throw new ApiError(409, "User with email or username already exist");
-    }
+  const { username, email, fullName, password } = req.body;
+  // console.log("body:", req)
 
-    const avatarLocalPath = req.files?.avatar[0]?.path;
-    const coverImageLocalPath = req.files?.coverImage[0]?.path;
+  if (
+    [fullName, email, username, password].some((field) => field?.trim() === "")
+  ) {
+    throw new ApiError(400, "All fields are required");
+  }
 
-    if(!avatarLocalPath){
-        throw new ApiError(400, "Avatar file is required")
-    }
+  const existUser = await User.findOne({
+    $or: [{ username }, { email }],
+  });
 
-    const avatar = await uploadOnCloudinary(avatarLocalPath);
-    const coverImage = await uploadOnCloudinary(coverImageLocalPath);
+  // console.log("existUser:",existUser)
 
-    if(avatar){
-        throw new ApiError(400, "Avatar file is required")
-    }
+  if (existUser) {
+    throw new ApiError(409, "User with email or username already exist");
+  }
+  // const avatarLocalPath =   req.files?.avatar[0]?.path;
 
-    const user = await User.create({
-        fullName, 
-        avatar: avatar.url,
-        coverImage: coverImage?.url || "",
-        email, 
-        password,
-        username: username.toLowerCase()
-    })
+  let avatarLocalPath;
+  if (
+    req.files &&
+    Array.isArray(req.files.avatar) &&
+    req.files.avatar.length > 0
+  ) {
+    avatarLocalPath = req.files.avatar[0].path;
+  }
 
-     const createdUser =  await User.findById(user._id).select(
-        "-password -refreshToken"
+  let coverImageLocalPath;
+  if (
+    req.files &&
+    Array.isArray(req.files.coverImage) &&
+    req.files.coverImage.length > 0
+  ) {
+    coverImageLocalPath = req.files.coverImage[0].path;
+  }
+
+  // console.log("avatarLocalPath:", avatarLocalPath,"coverImageLocalPath", coverImageLocalPath )
+  if (!avatarLocalPath) {
+    throw new ApiError(400, "Local Avatar file is required");
+  }
+
+  const avatar = await uploadOnCloudinary(avatarLocalPath);
+  const coverImage = await uploadOnCloudinary(coverImageLocalPath);
+
+  console.log("avatar:", avatar, "coverImage:", coverImage);
+
+  if (!avatar) {
+    throw new ApiError(400, "Avatar file is required");
+  }
+
+  const user = await User.create({
+    fullName,
+    avatar: avatar.url,
+    coverImage: coverImage?.url || "",
+    email,
+    password,
+    username: username.toLowerCase(),
+  });
+
+  const createdUser = await User.findById(user._id).select(
+    "-password -refreshToken"
+  );
+
+  if (!createdUser) {
+    throw new ApiError(500, "Something went wrong while registring a user");
+  }
+
+  return res
+    .status(201)
+    .json(new ApiResponse(201, createdUser, "User registered successfully"));
+});
+
+const loginUser = async (req, res) => {
+  // 1. get email and password  from req
+  // 2. check any  field is blank or not
+  // 3. check user exist or not in database
+  // 4. compare the password with database's password
+  // 5. generate access token and refresh token
+  // 6. send access and refresh token in cookie and in response also
+  const { email, password, username } = req;
+
+  if (!email || !username) {
+    throw new ApiError(400, "username or email is required");
+  }
+
+  const user = await User.findOne({ $or: [{ email }, { username }] }); //find user with email or uername
+
+  if (!user) {
+    throw new ApiError(404, "User doesn't exist");
+  }
+
+  const isPasswordValid = await user.isPasswordCorrect(password); // Schema me banaye hue hamare methods hai mongoose ke nahi isliye hame user likhna hai na ki User
+
+  if (!isPasswordValid) {
+    throw new ApiError(401, "Invalid user credentialsF");
+  }
+
+  const { accessToken, refreshToken } = await generateAccessAndRefreshToken(
+    user._id
+  );
+
+  const loggedInUser = await User.findById(user._id).select(
+    "-password -refreshToken"
+  );
+
+  const options = {
+    httpOnly: true,
+    secure: true,
+  };
+
+  return res
+    .status(200)
+    .cookie("accessToken", accessToken, options)
+    .cookie("refreshToken", refreshToken, options)
+    .json(
+      new ApiResponse(
+        200,
+        {
+          user: loggedInUser,
+          accessToken,
+          refreshToken,
+        },
+        "User logged In Successfully"
+      )
+    );
+};
+
+const logoutUser = async (req, res) =>{
+    await User.findByIdAndUpdate(
+      req.user._id,
+      {
+        $set:{
+          refreshToken: undefined
+        }
+      },
+      {
+        new:true
+      }
      )
 
-     if(!createdUser){
-        throw new ApiError(500, "Something went wrong while regidtring a user")
-     }
+    const options = {
+    httpOnly: true,
+    secure: true,
+  };
 
-     return res.status(201).json(
-        new ApiResponse(201, createdUser, "User registerd successfully")
-     )
+  return res
+  .status(200)
+  .clearCokie("accessToken", options)
+  .clearCokie("refreshToken", options)
+  .json(new ApiResponse(200, {}, "User logged Out"))
+}
 
-})
-
-export {registerUser}
+export { registerUser, loginUser, logoutUser };
