@@ -206,16 +206,20 @@ const logoutUser = async (req, res) => {
     .json(new ApiResponse(200, {}, "User logged Out successfully"));
 };
 
-const refreshAccessToken = asyncHandler(async (req, res)=>{
 
- const incomingRefreshToken = req.cookies.refreshToken || req.body.refreshToken;
+// Refresh Access Token
+const refreshAccessToken = asyncHandler(async(req, res)=>{
 
+  const incomingRefreshToken = req.cookies.refreshToken || req.body.refreshToken;
+  
   if(!incomingRefreshToken){
     throw new ApiError(401, "Unauthorized request")
   }
-
+  
   try {
+    console.log("process.env.REFRESH_TOKEN_SECRET:",process.env.REFRESH_TOKEN_SECRET)
     const decodedToken = jwt.verify(incomingRefreshToken, process.env.REFRESH_TOKEN_SECRET);
+    console.log("decodedToken:", decodedToken)
   
     const user = await User.findById(decodedToken?._id);
   
@@ -236,8 +240,8 @@ const refreshAccessToken = asyncHandler(async (req, res)=>{
   
     return res
     .status(200)
-    .cookie("accessToken", accessToken)
-    .cookie("refreshToken", newRefreshToken)
+    .cookie("accessToken", accessToken, options)
+    .cookie("refreshToken", newRefreshToken, options)
     .json(
       new ApiResponse(
         200, 
