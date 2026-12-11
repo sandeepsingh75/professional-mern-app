@@ -4,21 +4,34 @@ import { User } from "../models/user.model.js";
 import { ApiError } from "../utils/ApiError.js";
 import { uploadOnCloudinary } from "../utils/cloudinary.js";
 import { ApiResponse } from "../utils/ApiResponse.js";
+import jwt from "jsonwebtoken";
 
 const generateAccessAndRefreshToken = async (userId) => {
   try {
-    const user = await User.findById(userId);   
-    const accessToken = user.generateAccessToken();   // Schema me banaye hue hamare methods hai mongoose ke nahi, isliye hame user likhna hai, User nahi
+    console.log("access token userId:", userId);
+    const user = await User.findById(userId);
+    console.log("user:", user);
+    const accessToken = user.generateAccessToken(); // Schema me banaye hue hamare methods hai mongoose ke nahi, isliye hame user likhna hai, User nahi
+    console.log("accessToken:", accessToken);
     const refreshToken = user.generateRefreshToken();
+    console.log("refreshToken:", refreshToken);
+
+    // console.log("user value:", user)
     user.refreshToken = refreshToken;
     await user.save({ validateBeforeSave: false });
 
+    console.log("After save:", user.refreshToken);
     return { accessToken, refreshToken };
-  } catch (error) {
-    throw new ApiError(
-      500,
-      "Something went wrong while generating refresh and access token"
-    );
+  } catch (error){
+    console.error("Token generation error:", error);
+    console.error("Error message:", error.message);
+
+    // throw new ApiError(
+    //   500,
+    //   error.message || "Something went wrong while generating tokens"
+    // );
+
+    throw error;
   }
 };
 
@@ -109,32 +122,37 @@ const registerUser = asyncHandler(async (req, res) => {
 });
 
 const loginUser = async (req, res) => {
+  console.log("Login user controller");
   // 1. get email and password  from req
   // 2. check any  field is blank or not
   // 3. check user exist or not in database
   // 4. compare the password with database's password
   // 5. generate access token and refresh token
   // 6. send access and refresh token in cookie and in response also
-  const { email, password, username } = req;
+  // console.log("body:", req.body)
+  const { email, password, username } = req.body;
 
   if (!email || !username) {
     throw new ApiError(400, "username or email is required");
   }
 
   const user = await User.findOne({ $or: [{ email }, { username }] }); //find user with email or uername
+  // console.log("user:", user)
 
   if (!user) {
     throw new ApiError(404, "User doesn't exist");
   }
 
   const isPasswordValid = await user.isPasswordCorrect(password); // Schema me banaye hue hamare methods hai mongoose ke nahi isliye hame user likhna hai na ki User
+  // console.log("isPasswordValid:", isPasswordValid)
 
   if (!isPasswordValid) {
     throw new ApiError(401, "Invalid user credentialsF");
   }
 
+  // console.log("user._id:",user._id.toString())
   const { accessToken, refreshToken } = await generateAccessAndRefreshToken(
-    user._id
+    user._id.toString()
   );
 
   const loggedInUser = await User.findById(user._id).select(
@@ -163,29 +181,75 @@ const loginUser = async (req, res) => {
     );
 };
 
-const logoutUser = async (req, res) =>{
-    await User.findByIdAndUpdate(
-      req.user._id,
-      {
-        $set:{
-          refreshToken: undefined
-        }
+const logoutUser = async (req, res) => {
+  await User.findByIdAndUpdate(
+    req.user._id,
+    {
+      $set: {
+        refreshToken: undefined,
       },
-      {
-        new:true
-      }
-     )
+    },
+    {
+      new: true,
+    }
+  );
 
-    const options = {
+  const options = {
     httpOnly: true,
     secure: true,
   };
 
   return res
-  .status(200)
-  .clearCokie("accessToken", options)
-  .clearCokie("refreshToken", options)
-  .json(new ApiResponse(200, {}, "User logged Out"))
-}
+    .status(200)
+    .clearCookie("accessToken", options)
+    .clearCookie("refreshToken", options)
+    .json(new ApiResponse(200, {}, "User logged Out successfully"));
+};
 
-export { registerUser, loginUser, logoutUser };
+const refreshAccessToken = asyncHandler(async (req, res)=>{
+
+ const incomingRefreshToken = req.cookies.refreshToken || req.body.refreshToken;
+
+  if(!incomingRefreshToken){
+    throw new ApiError(401, "Unauthorized request")
+  }
+
+  try {
+    const decodedToken = jwt.verify(incomingRefreshToken, process.env.REFRESH_TOKEN_SECRET);
+  
+    const user = await User.findById(decodedToken?._id);
+  
+    if(!user){
+      throw new ApiError(401, "Invalid decoded token");
+    }
+  
+    if(incomingRefreshToken !== user.refreshToken){
+      throw new ApiError(401, "Refresh token is expired or used");
+    }
+  
+    const options = {
+      httpOnly:true,
+      secure:true
+    }
+  
+    const {accessToken, newRefreshToken} = await generateAccessAndRefreshToken(user._id);
+  
+    return res
+    .status(200)
+    .cookie("accessToken", accessToken)
+    .cookie("refreshToken", newRefreshToken)
+    .json(
+      new ApiResponse(
+        200, 
+        {accessToken, newRefreshToken},
+        "Access token refreshed"
+      )
+    )
+  } catch (error) {
+    throw new ApiError(401, error?.message || "Invalid Refresh Token")
+  }
+})
+
+
+
+export { registerUser, loginUser, logoutUser, refreshAccessToken };

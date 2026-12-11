@@ -4,7 +4,7 @@ import jwt from 'jsonwebtoken';
 
 export const verifyJWT = async (req, _, next) =>{    // jab req, res me kisi ka use na ho to use "_" likhte hai
     try {
-        const token = req.cookies?.accesstoken || req.headers("Authorization")?.replace("Bearer ","");
+        const token = req.cookies?.accessToken || req.headers.Authorization?.replace("Bearer ","");
     
         if(!token){
             throw new ApiError(401, "unauthorized request")
