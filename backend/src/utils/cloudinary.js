@@ -108,13 +108,13 @@ const uploadOnCloudinary = async (localFilePath) => {
   try {
     if (!localFilePath) return null;
 
-    // Check local file
+    // // Check local file
     const absolutePath = path.resolve(localFilePath);
-    const fileStats = await fs.stat(absolutePath);
+    // const fileStats = await fs.stat(absolutePath);
 
-    console.log("File exists:", fileStats.isFile());
-    console.log("File size:", fileStats.size);
-    console.log("Absolute path:", absolutePath);
+    // console.log("File exists:", fileStats.isFile());
+    // console.log("File size:", fileStats.size);
+    // console.log("Absolute path:", absolutePath);
 
     // Upload to Cloudinary
     const response = await cloudinary.uploader.upload(
