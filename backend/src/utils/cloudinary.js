@@ -125,21 +125,14 @@ const uploadOnCloudinary = async (localFilePath) => {
       }
     );
 
-    // console.log("Upload successful!");
-    // console.log("Cloudinary URL:", response.secure_url);
-
     // Delete only after successful upload
     await fs.unlink(absolutePath);
 
     return response;
 
   } catch (error) {
-    console.error("Upload failed!");
-    console.error("Error code:", error.code);
-    console.error("Error message:", error.message);
-    console.error("Nested error:", error.error);
-    console.error("Full error:", error);
-
+    console.error("Upload failed!", error.message);
+  
     // Keep local file for debugging/retry
     return null;
   }

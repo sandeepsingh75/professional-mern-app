@@ -254,7 +254,6 @@ const refreshAccessToken = asyncHandler(async(req, res)=>{
   }
 });
 
-
 const changeCurrentPassword = asyncHandler(async (req, res)=>{
   const {oldPassword, currentPassword} = req.body;
 
@@ -330,6 +329,8 @@ const updateUserAvatar = asyncHandler(async(req, res)=>{
       throw new ApiError(400,"Error while uploading on avatar")
      }
 
+     // TODO: delete old image from cloudinary  - assignment 
+
     const user = await User.findByIdAndUpdate(req.user?._id, 
       {
         $set:{
@@ -353,6 +354,8 @@ const updateCoverImage = asyncHandler(async(req, res)=>{
   }
   
   const coverImage = await uploadOnCloudinary(coverImageLocalPath)
+
+  //TODO: delete old image from cloudinary - assignment
   
   if(!coverImage){
     throw new ApiError(400,"Error while uploading on coverImage")
@@ -373,4 +376,124 @@ const updateCoverImage = asyncHandler(async(req, res)=>{
      .json( new ApiResponse(200, user, "Cover image updated successfully") )
 })
 
-export { registerUser, loginUser, logoutUser, refreshAccessToken, changeCurrentPassword, getCurrentUser, getAllUsers, updateAccountDetails, updateUserAvatar, updateCoverImage};
+const getUserChannelProfile = asyncHandler(async (req, res)=>{
+  const {username} = req.params;
+  console.log("username:",req.params.id)
+
+  if(!username?.trim()){
+    throw new ApiError(400, "Username is missing");
+  }
+
+  const channel = await User.aggregate([
+    {
+      $match:{
+        username: username?.tolowerCase()
+      }
+    },
+    {
+      $lookup:{
+        from: "subscriptions",
+        localField: "_id",
+        foreignField: "channel",
+        as: "subscribers"
+      }
+    },
+    {
+      $lookup:{
+        from: "subscriptions",
+        localField: "_id",
+        foreignField: "subscriber",
+        as: "subscribedTo"
+      }
+    },
+    {
+      $addFields:{
+        subscribersCount: {
+          $size: "$subscribers"
+        },
+        channelsSubscribeToCount: {
+          $size: "$subscribedTo"
+        },
+          isSubscribed: {
+            $cond: {
+              if: {$in: [req.user?._id, "$subscribers.subscriber"]},
+              then:true,
+              else: false
+            }
+          }
+      }
+    },
+    {
+     $project:{
+      fullName: 1,
+      username: 1,
+      subscribersCount: 1,
+      channelsSubscribeToCount: 1,
+      isSubscribed: 1,
+      avatar, coverImage: 1,
+      email
+     } 
+    }
+
+    // console.log("channel:", channel)
+  ])
+
+  if(!channel?.length) {
+    throw new ApiError(404, "Channel does not exist");
+  }
+
+  return res.status(200).json(new ApiResponse(200, channel[0], "User channel fetched successfully"))
+})
+
+const getWatchHistory = asyncHandler(async (req, res)=>{
+  const user = await User.aggregate([
+    {
+      $match:{
+        _id: new mongoose.Types.Objectid(req.user._id)
+      }
+    },
+    {
+      $lookup:{
+        from: "videos",        // collection name
+        localField: "watchHistory",
+        foreignField: "_id",
+        as: "watchHistory",
+        pipeline: [
+          {
+            $lookup:{
+              from:"users",
+              localField: "owner",  // jis collection me hai us collection ka field name
+              foreignField: "_id",  // dusre collection ki user id
+              as: "owner" ,          // jis naam se field rakhna chate hai
+              pipeline: [
+                {
+                  $project:{
+                    fullName: 1,
+                    username: 1,
+                    avatar: 1
+                  }
+                }
+              ]
+            }
+          },
+          {
+            $addFields:{
+              owner:{
+                $first: "$owner"
+              }
+            }
+          }
+        ]
+      }
+    }
+  ])
+
+  return res
+  .status(200)
+  .json(new ApiResponse(
+    200, 
+    user[0].getWatchHistory, 
+    "Watch history  fetched successfully"))
+})
+
+export { registerUser, loginUser, logoutUser, refreshAccessToken, changeCurrentPassword, getCurrentUser, getAllUsers, updateAccountDetails, updateUserAvatar, updateCoverImage, getUserChannelProfile, getWatchHistory};

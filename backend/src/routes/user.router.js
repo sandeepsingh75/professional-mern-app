@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { getAllUsers, getCurrentUser, loginUser, logoutUser, refreshAccessToken, registerUser, updateAccountDetails, updateCoverImage, updateUserAvatar } from '../controllers/user.controller.js';
+import { getAllUsers, getCurrentUser, getUserChannelProfile, loginUser, logoutUser, refreshAccessToken, registerUser, updateAccountDetails, updateCoverImage, updateUserAvatar } from '../controllers/user.controller.js';
 import {upload} from "../middlewares/multer.middleware.js";
 import { verifyJWT } from '../middlewares/auth.middleware.js';
 
@@ -24,5 +24,6 @@ router.route("/get-users").get(getAllUsers)
 router.route("/update-account-details").put(verifyJWT,updateAccountDetails)
 router.route("/update-avatar").put(verifyJWT,upload.single("avatar"),updateUserAvatar)
 router.route("/update-cover-image").put(verifyJWT,upload.single("coverImage"),updateCoverImage)
+router.route("/user-profile").get(getUserChannelProfile)
 
 export default router;
